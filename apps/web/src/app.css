@@ -94,6 +94,81 @@
 		U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/*
+ * Cyrillic. Geist and Geist Mono ship their own Cyrillic. Newsreader has none,
+ * so Cyrillic serif text falls through the --font-serif stack to Source Serif 4.
+ * cyrillic-ext carries the pre-1918 letters (ѣ, ѳ, ѵ) that old records are quoted in.
+ */
+@font-face {
+	font-family: 'Geist Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./lib/assets/fonts/geist-cyrillic-wght-normal.woff2') format('woff2-variations');
+	unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+	font-family: 'Geist Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./lib/assets/fonts/geist-cyrillic-ext-wght-normal.woff2') format('woff2-variations');
+	unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+	font-family: 'Geist Mono Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./lib/assets/fonts/geist-mono-cyrillic-wght-normal.woff2') format('woff2-variations');
+	unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+	font-family: 'Geist Mono Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./lib/assets/fonts/geist-mono-cyrillic-ext-wght-normal.woff2')
+		format('woff2-variations');
+	unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+	font-family: 'Source Serif 4 Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 200 900;
+	src: url('./lib/assets/fonts/source-serif-4-cyrillic-opsz-normal.woff2')
+		format('woff2-variations');
+	unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+	font-family: 'Source Serif 4 Variable';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 200 900;
+	src: url('./lib/assets/fonts/source-serif-4-cyrillic-ext-opsz-normal.woff2')
+		format('woff2-variations');
+	unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+	font-family: 'Source Serif 4 Variable';
+	font-style: italic;
+	font-display: swap;
+	font-weight: 200 900;
+	src: url('./lib/assets/fonts/source-serif-4-cyrillic-opsz-italic.woff2')
+		format('woff2-variations');
+	unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+	font-family: 'Source Serif 4 Variable';
+	font-style: italic;
+	font-display: swap;
+	font-weight: 200 900;
+	src: url('./lib/assets/fonts/source-serif-4-cyrillic-ext-opsz-italic.woff2')
+		format('woff2-variations');
+	unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
 /* ---------- Tokens ---------- */
 
 :root {
@@ -101,8 +176,8 @@
 		'Geist Variable', 'Helvetica Neue', Helvetica, 'Neue Haas Grotesk Text Pro', 'Segoe UI', Arial,
 		system-ui, sans-serif;
 	--font-serif:
-		'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua',
-		Georgia, 'Noto Serif', serif;
+		'Newsreader Variable', 'Source Serif 4 Variable', 'Iowan Old Style', 'Palatino Linotype',
+		Palatino, 'Book Antiqua', Georgia, 'Noto Serif', serif;
 	--font-mono:
 		'Geist Mono Variable', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas,
 		'Liberation Mono', monospace;
