@@ -15,6 +15,7 @@ import {
 	coarseCoreBaseRadius,
 	createGeodesicCircleGeometry,
 	geodesicRadiusToScreenPx,
+	homeViewFor,
 	isCoarsePrecision,
 	minZoomForGeodesicArea,
 	placeBaseRadius,
@@ -163,5 +164,49 @@ describe("atlas node-quality scaling and geodesic areas", () => {
 				}
 			}
 		}
+	});
+});
+
+describe("atlas home view", () => {
+	const fallback = { center: [-32, 39] as [number, number], zoom: 1.85 };
+	const viewport = { width: 1440, height: 840 };
+
+	test("nothing pinned keeps the fallback camera", () => {
+		expect(homeViewFor([], viewport, fallback)).toEqual(fallback);
+	});
+
+	test("a regional family opens centred on its places and zoomed in", () => {
+		const home = homeViewFor([[10, 50], [20, 50], [15, 45], [15, 55]], viewport, fallback);
+		expect(home.center[0]).toBeCloseTo(15, 0);
+		expect(home.center[1]).toBeCloseTo(50, 0);
+		expect(home.zoom).toBeGreaterThan(3);
+		expect(home.zoom).toBeLessThanOrEqual(5);
+	});
+
+	test("a single pin stops at the zoom cap", () => {
+		expect(homeViewFor([[30, 60]], viewport, fallback)).toEqual({ center: [30, 60], zoom: 5 });
+	});
+
+	test("an ocean-crossing family is centred between its shores with both in view", () => {
+		const home = homeViewFor([[-90, 40], [10, 50]], viewport, fallback);
+		expect(home.center[0]).toBeGreaterThan(-60);
+		expect(home.center[0]).toBeLessThan(-20);
+		expect(home.zoom).toBeGreaterThan(fallback.zoom);
+		expect(home.zoom).toBeLessThan(3);
+	});
+
+	test("places more than 120° apart keep the whole-globe zoom", () => {
+		const home = homeViewFor([[-70, 0], [70, 0]], viewport, fallback);
+		expect(home.zoom).toBe(fallback.zoom);
+		expect(home.center[0]).toBeCloseTo(0, 0);
+	});
+
+	test("places across the antimeridian centre on it, not on Greenwich", () => {
+		const home = homeViewFor([[175, 0], [-175, 0]], viewport, fallback);
+		expect(Math.abs(home.center[0])).toBeCloseTo(180, 0);
+	});
+
+	test("antipodal places have no centre and keep the fallback", () => {
+		expect(homeViewFor([[0, 0], [180, 0]], viewport, fallback)).toEqual(fallback);
 	});
 });

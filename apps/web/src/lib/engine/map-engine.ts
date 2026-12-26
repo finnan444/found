@@ -22,6 +22,7 @@ import {
 	coarseBaseRadius,
 	coarseCoreBaseRadius,
 	createGeodesicCircleGeometry,
+	homeViewFor,
 	isCoarsePrecision,
 	minZoomForGeodesicArea,
 	placeBaseRadius,
@@ -907,8 +908,12 @@ export function createAtlasMap(
 	const worldGeoJsonUrl = options.worldGeoJsonUrl ?? '/maps/world-land.geojson';
 	let currentTheme: AtlasMapTheme = options.theme ?? 'paper';
 	let currentProjection: AtlasMapProjection = options.projection ?? 'globe';
-	const defaultCenter: [number, number] = options.initialCenter ?? [-32, 39];
-	const defaultZoom = options.initialZoom ?? 1.85;
+	const fallbackHome = { center: [-32, 39] as [number, number], zoom: 1.85 };
+	let defaultCenter: [number, number] = options.initialCenter ?? fallbackHome.center;
+	let defaultZoom = options.initialZoom ?? fallbackHome.zoom;
+	// Without an explicit camera the atlas opens on the archive's own places.
+	const homeFromData = options.initialCenter === undefined && options.initialZoom === undefined;
+	let homeBundle: PublishedBundle | null = null;
 
 	const protocol = ensurePmtilesProtocol();
 
@@ -1284,6 +1289,20 @@ export function createAtlasMap(
 		setData(bundle: PublishedBundle, filters: AtlasMapFilters = {}) {
 			latestBundle = bundle;
 			latestFilters = filters;
+			if (homeFromData && bundle !== homeBundle) {
+				homeBundle = bundle;
+				const pins = bundle.places.flatMap((p) =>
+					typeof p.lat === 'number' && typeof p.lng === 'number' ? [[p.lng, p.lat] as const] : []
+				);
+				const home = homeViewFor(
+					pins,
+					{ width: container.clientWidth, height: container.clientHeight },
+					fallbackHome
+				);
+				defaultCenter = home.center;
+				defaultZoom = home.zoom;
+				map.jumpTo({ center: defaultCenter, zoom: defaultZoom });
+			}
 			syncSources();
 		},
 

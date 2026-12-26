@@ -310,3 +310,47 @@ export function createGeodesicCircleGeometry(
 	}
 	return { type: 'MultiPolygon', coordinates: polygons };
 }
+
+export interface HomeView {
+	center: [lng: number, lat: number];
+	zoom: number;
+}
+
+/**
+ * Opening camera for an archive: the centre of its pinned places on the sphere,
+ * zoomed until they fill about half of the shorter viewport side, which leaves
+ * room for the panels that sit over the map.
+ *
+ * A family spread over half the world, or with nothing pinned, keeps `fallback`.
+ */
+export function homeViewFor(
+	points: ReadonlyArray<readonly [lng: number, lat: number]>,
+	viewport: { width: number; height: number },
+	fallback: HomeView,
+	maxZoom = 5
+): HomeView {
+	if (points.length === 0) return fallback;
+	const rad = Math.PI / 180;
+	const unit = ([lng, lat]: readonly [number, number]) =>
+		[Math.cos(lat * rad) * Math.cos(lng * rad), Math.cos(lat * rad) * Math.sin(lng * rad), Math.sin(lat * rad)] as const;
+	const vectors = points.map(unit);
+	const sum = vectors.reduce((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]] as const, [0, 0, 0] as const);
+	const norm = Math.hypot(sum[0], sum[1], sum[2]);
+	// Points that cancel out (opposite sides of the globe) have no meaningful centre.
+	if (norm / points.length < 0.2) return fallback;
+	const mean = [sum[0] / norm, sum[1] / norm, sum[2] / norm] as const;
+	const center: [number, number] = [
+		Number((Math.atan2(mean[1], mean[0]) / rad).toFixed(3)),
+		Number((Math.asin(mean[2]) / rad).toFixed(3))
+	];
+	const spread = Math.max(
+		...vectors.map((v) => Math.acos(Math.min(1, v[0] * mean[0] + v[1] * mean[1] + v[2] * mean[2])))
+	);
+	if (spread >= Math.PI / 3) return { center, zoom: fallback.zoom };
+	// A cap of angular radius `spread` shows as a disc of radius R·sin(spread) on a
+	// globe of pixel radius R = 512·2^zoom / 2π.
+	const side = Math.min(viewport.width, viewport.height);
+	const radius = side / 4 / Math.max(Math.sin(spread), 1e-6);
+	const zoom = Math.log2((2 * Math.PI * radius) / 512);
+	return { center, zoom: Number(Math.min(maxZoom, Math.max(fallback.zoom, zoom)).toFixed(2)) };
+}
