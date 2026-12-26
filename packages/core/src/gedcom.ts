@@ -44,20 +44,28 @@ const mediaTypes = new Map([
 ]);
 const children = (line: Line, tag: string) => line.children.filter((c) => c.tag === tag);
 const field = (line: Line, tag: string) => children(line, tag)[0]?.value;
-/** PLAC.MAP.LATI/LONG ("N55.75" / "W0.13", or signed decimals) to a place with known coordinates. */
+/**
+ * PLAC.MAP.LATI/LONG ("N55.75" / "W0.13", or signed decimals) to a place with known coordinates.
+ * GEDCOM has no precision field, so the digits say how sure the pin is: four or more
+ * decimals (about 10 m) is a surveyed spot, fewer is a settlement centre.
+ */
 function mapCoordinates(placeNode: Line): Partial<Place> | undefined {
   const map = children(placeNode, "MAP")[0];
   if (!map) return undefined;
+  let decimals = Infinity;
   const read = (tag: string, negative: string, limit: number) => {
-    const m = /^([NSEW+-]?)\s*(\d+(?:\.\d+)?)$/i.exec(field(map, tag)?.trim() ?? "");
+    const m = /^([NSEW+-]?)\s*(\d+)(?:\.(\d+))?$/i.exec(field(map, tag)?.trim() ?? "");
     if (!m) return undefined;
     const sign = m[1]!.toUpperCase();
-    const value = Number(m[2]) * (sign === negative || sign === "-" ? -1 : 1);
+    const value = Number(m[2] + "." + (m[3] ?? "0")) * (sign === negative || sign === "-" ? -1 : 1);
+    decimals = Math.min(decimals, m[3]?.length ?? 0);
     return Math.abs(value) <= limit ? value : undefined;
   };
   const lat = read("LATI", "S", 90),
     lng = read("LONG", "W", 180);
-  return lat === undefined || lng === undefined ? undefined : { lat, lng, precision: "exact" };
+  return lat === undefined || lng === undefined
+    ? undefined
+    : { lat, lng, precision: decimals >= 4 ? "exact" : "city" };
 }
 function restriction(line: Line) {
   for (const node of children(line, "RESN")) {
@@ -140,6 +148,25 @@ export function parseGedcomToArchive(
   const warnings: string[] = [];
   const roots = parseLines(text, warnings);
   const place = registerPlaces(archive);
+  // The same settlement often carries a MAP on one event and none on another.
+  // A label with exactly one settlement-level pin lends it to its unpinned uses.
+  // A surveyed spot is never lent: it may be one person's grave or home.
+  const settlementPins = new Map<string, Partial<Place> | null>();
+  (function collect(lines: Line[]) {
+    for (const line of lines) {
+      if (restriction(line)) continue;
+      if (line.tag === "PLAC") {
+        const pin = mapCoordinates(line);
+        const label = line.value.trim();
+        if (pin?.precision === "city" && label) {
+          const seen = settlementPins.get(label);
+          const same = seen && seen.lat === pin.lat && seen.lng === pin.lng;
+          settlementPins.set(label, seen === undefined || same ? pin : null);
+        }
+      }
+      collect(line.children);
+    }
+  })(roots);
   const records = new Map<string, Line>();
   for (const line of roots)
     if (line.xref) {
@@ -224,7 +251,9 @@ export function parseGedcomToArchive(
     const raw = dateNode && !restriction(dateNode) ? dateNode.value.trim() : undefined;
     const label = placeNode && !restriction(placeNode) ? placeNode.value.trim() : undefined;
     const date = raw ? parseFuzzyDate(raw) : undefined;
-    const placeId = label ? place(label, mapCoordinates(placeNode!)) : undefined;
+    const placeId = label
+      ? place(label, mapCoordinates(placeNode!) ?? settlementPins.get(label) ?? undefined)
+      : undefined;
     const cause = field(line, "CAUS")?.trim();
     const privateOnly = Boolean(restriction(line));
     const e: PrivateEvent = {

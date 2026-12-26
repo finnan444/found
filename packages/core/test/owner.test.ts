@@ -86,7 +86,7 @@ test("GEDCOM import keeps map coordinates, married name, religion, cause of deat
   expect(ada.privateNotes).toEqual(["Keeps the family letters.", "Religion: quaker"]);
 
   const place = (id?: string) => archive.places.find((p) => p.id === id)!;
-  expect([place(ada.birthPlaceId).lat, place(ada.birthPlaceId).lng, place(ada.birthPlaceId).precision]).toEqual([54.5, -2.25, "exact"]);
+  expect([place(ada.birthPlaceId).lat, place(ada.birthPlaceId).lng, place(ada.birthPlaceId).precision]).toEqual([54.5, -2.25, "city"]);
   expect([place(person("p_I4").birthPlaceId).lat, place(person("p_I4").birthPlaceId).lng]).toEqual([-12.5, 30]);
 
   expect(archive.events.find((e) => e.kind === "death" && e.personIds[0] === "p_I3")!.privateDescription).toBe("Cause: Pneumonia");
@@ -102,6 +102,39 @@ test("GEDCOM import keeps map coordinates, married name, religion, cause of deat
     [2012, 2019],
     [1925, 1950],
   ]);
+});
+
+test("MAP digits decide the precision: four decimals is a surveyed spot, fewer a settlement centre", () => {
+  const precision = (lati: string, long: string) =>
+    parseGedcomToArchive(`0 @I1@ INDI\n1 NAME A /B/\n1 BURI\n2 PLAC Somewhere\n3 MAP\n4 LATI ${lati}\n4 LONG ${long}`)
+      .archive.places[0]?.precision;
+  expect(precision("N54.50012", "W2.25034")).toBe("exact");
+  expect(precision("N54.50012", "W2.25")).toBe("city");
+  expect(precision("N54", "W2")).toBe("city");
+});
+
+test("a settlement pin is lent to the same label without a MAP; a surveyed spot never is", () => {
+  const ged = (lati: string, long: string) =>
+    parseGedcomToArchive(
+      [
+        "0 @I1@ INDI",
+        "1 NAME A /B/",
+        "1 BIRT",
+        "2 PLAC Eastwick",
+        "3 MAP",
+        `4 LATI ${lati}`,
+        `4 LONG ${long}`,
+        "1 DEAT",
+        "2 DATE 1950",
+        "2 PLAC Eastwick",
+      ].join("\n"),
+    ).archive;
+  const town = ged("S12.5", "E30");
+  expect(town.places).toHaveLength(1);
+  expect(town.people[0]!.deathPlaceId).toBe(town.people[0]!.birthPlaceId);
+
+  const grave = ged("S12.50012", "E30.00034");
+  expect(grave.places.map((p) => p.lat)).toEqual([-12.50012, undefined]);
 });
 
 test("a malformed or out-of-range MAP is ignored", () => {
