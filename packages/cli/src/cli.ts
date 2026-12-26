@@ -8,6 +8,7 @@ import { CliError, EXIT_USAGE } from "./lib/cli-kit";
 import { runAudit } from "./commands/audit";
 import { runDemo } from "./commands/demo";
 import { runExport } from "./commands/export";
+import { runExportOwner } from "./commands/export-owner";
 import { runImportGedcom } from "./commands/import-gedcom";
 import { runImportGenealogy } from "./commands/import-genealogy";
 import { runIntakePull } from "./commands/intake-pull";
@@ -30,6 +31,10 @@ Usage:
   found export --input=<private.json> --out=<bundle.json> [--mode=public-strict|family-passcode] [--reference-year=YYYY]
       Project a private archive to a published bundle and re-check the output for PII. Exits 1 (writing nothing) on any finding.
 
+  found export-owner --input=<private.json> [--out=<bundle.json>] [--reference-year=YYYY]
+      Write the owner view (living people and working notes included) for local reading with \`bun run dev\`.
+      Not a publication path: --out must be inside .local-data/ (default .local-data/local-preview/published-bundle.json).
+
   found review-deceased --input=<private.json> --out=<reviewed.json> --reviewer=<name> [--reference-year=YYYY] [--consent-living-ids=id1,id2]
       Scrub PII/living mentions from provably deceased text/media and stamp ReviewedText hashes.
 
@@ -51,6 +56,7 @@ const COMMANDS: Record<string, Command> = {
   "import-gedcom": runImportGedcom,
   audit: runAudit,
   export: runExport,
+  "export-owner": runExportOwner,
   "intake pull": runIntakePull,
   "review-deceased": runReviewDeceased,
   demo: runDemo,

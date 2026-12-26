@@ -2,6 +2,7 @@ export * from "./schema";
 export * from "./dates";
 export * from "./places";
 export * from "./privacy";
+export * from "./owner";
 export * from "./audit";
 export * from "./gedcom";
 export * from "./genealogy-adapter";

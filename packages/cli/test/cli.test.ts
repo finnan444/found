@@ -414,6 +414,25 @@ describe("import-gedcom", () => {
   });
 });
 
+describe("export-owner", () => {
+  test("writes only inside .local-data and keeps living people in full", async () => {
+    const ged = write("owner.ged", "0 HEAD\n0 @I1@ INDI\n1 NAME Ada /Harrow/\n1 BIRT\n2 DATE 1990\n1 NOTE Keeps the letters.\n0 TRLR\n");
+    const archivePath = join(scratch, "owner-private.json");
+    expect(await main(["import-gedcom", `--input=${ged}`, `--out=${archivePath}`])).toBe(0);
+
+    const outside = join(scratch, "owner-bundle.json");
+    expect(await main(["export-owner", `--input=${archivePath}`, `--out=${outside}`])).toBe(2);
+    expect(existsSync(outside)).toBe(false);
+
+    const inside = join(scratch, ".local-data", "local-preview", "published-bundle.json");
+    mkdirSync(join(inside, ".."), { recursive: true });
+    expect(await main(["export-owner", `--input=${archivePath}`, `--out=${inside}`, "--reference-year=2026"])).toBe(0);
+    const bundle = validatePublishedBundle(JSON.parse(readFileSync(inside, "utf8")));
+    expect(bundle.projectionMode).toBe("family-passcode");
+    expect(bundle.people[0]).toMatchObject({ displayName: "Ada Harrow", isLiving: true, summary: "Keeps the letters." });
+  });
+});
+
 test("intake returns failure on unreadable or unacknowledged submissions and records only confirmed IDs", async () => {
   const id = "2026-01-01T00-00-00-000Z-00000000-0000-4000-8000-000000000000";
   const submission = { id, kind: "document", title: "Letter", attachments: [] };

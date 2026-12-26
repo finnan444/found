@@ -56,9 +56,12 @@
 	const lives = $derived.by<Life[]>(() => {
 		const out: Life[] = [];
 		for (const person of archiveStore.bundle?.people ?? []) {
-			if (person.isLiving || person.isRedactedPlaceholder) continue;
+			if (person.isRedactedPlaceholder) continue;
 			const born = plausible(yearOf(person.birth));
-			const died = plausible(yearOf(person.death));
+			// A projected bundle carries no dates for the living, so they still drop out
+			// below. Only an owner bundle keeps their birth: draw that life up to today.
+			if (person.isLiving && born === undefined) continue;
+			const died = person.isLiving ? THIS_YEAR : plausible(yearOf(person.death));
 			if (born === undefined && died === undefined) continue;
 			let from = born ?? died!;
 			let to = died ?? born!;
