@@ -131,7 +131,7 @@ const fields: Record<string, Rule> = {
         id,
         personIds: ids,
         kind: one(
-          "birth baptism census marriage marriage_banns residence migration occupation military will notarial_deed death burial other",
+          "birth baptism census marriage marriage_banns divorce residence migration occupation military will notarial_deed death burial other",
         ),
         epistemic,
       },

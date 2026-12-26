@@ -120,6 +120,7 @@ export type EventKind =
   | "census"
   | "marriage"
   | "marriage_banns"
+  | "divorce"
   | "residence"
   | "migration"
   | "occupation"

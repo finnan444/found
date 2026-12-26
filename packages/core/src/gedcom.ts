@@ -1,6 +1,7 @@
 import {
   assertSupportedSchemaVersion,
   type EventKind,
+  type Place,
   type PrivateArchive,
   type PrivatePerson,
   type PrivateMediaItem,
@@ -34,6 +35,7 @@ const tags: Record<string, EventKind> = {
   EMIG: "migration",
   IMMI: "migration",
   EVEN: "other",
+  DIV: "divorce",
 };
 const mediaTypes = new Map([
   ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["png", "image/png"],
@@ -42,6 +44,21 @@ const mediaTypes = new Map([
 ]);
 const children = (line: Line, tag: string) => line.children.filter((c) => c.tag === tag);
 const field = (line: Line, tag: string) => children(line, tag)[0]?.value;
+/** PLAC.MAP.LATI/LONG ("N55.75" / "W0.13", or signed decimals) to a place with known coordinates. */
+function mapCoordinates(placeNode: Line): Partial<Place> | undefined {
+  const map = children(placeNode, "MAP")[0];
+  if (!map) return undefined;
+  const read = (tag: string, negative: string, limit: number) => {
+    const m = /^([NSEW+-]?)\s*(\d+(?:\.\d+)?)$/i.exec(field(map, tag)?.trim() ?? "");
+    if (!m) return undefined;
+    const sign = m[1]!.toUpperCase();
+    const value = Number(m[2]) * (sign === negative || sign === "-" ? -1 : 1);
+    return Math.abs(value) <= limit ? value : undefined;
+  };
+  const lat = read("LATI", "S", 90),
+    lng = read("LONG", "W", 180);
+  return lat === undefined || lng === undefined ? undefined : { lat, lng, precision: "exact" };
+}
 function restriction(line: Line) {
   for (const node of children(line, "RESN")) {
     for (const part of node.value.split(",")) {
@@ -207,7 +224,8 @@ export function parseGedcomToArchive(
     const raw = dateNode && !restriction(dateNode) ? dateNode.value.trim() : undefined;
     const label = placeNode && !restriction(placeNode) ? placeNode.value.trim() : undefined;
     const date = raw ? parseFuzzyDate(raw) : undefined;
-    const placeId = label ? place(label) : undefined;
+    const placeId = label ? place(label, mapCoordinates(placeNode!)) : undefined;
+    const cause = field(line, "CAUS")?.trim();
     const privateOnly = Boolean(restriction(line));
     const e: PrivateEvent = {
       id: "ev_" + (archive.events.length + 1),
@@ -218,7 +236,13 @@ export function parseGedcomToArchive(
       placeLabel: label,
       privateOnly: privateOnly || undefined,
       privateDescription:
-        [line.value.trim().toUpperCase() === "Y" ? "" : line.value, ...notes(line)].filter(Boolean).join("\n") ||
+        [
+          line.value.trim().toUpperCase() === "Y" ? "" : line.value,
+          cause && "Cause: " + cause,
+          ...notes(line),
+        ]
+          .filter(Boolean)
+          .join("\n") ||
         undefined,
       epistemic: "documented",
       sourceIds: privateOnly ? undefined : cite(line, ids),
@@ -253,16 +277,31 @@ export function parseGedcomToArchive(
       displayName: name.replaceAll("/", "").trim() || "Unknown",
       givenName: given?.trim() || undefined,
       surname: surname?.trim() || undefined,
-      nameVariants: children(line, "NAME")
-        .slice(1)
-        .map((n) => n.value.replaceAll("/", "").trim()),
+      nameVariants: [
+        ...children(line, "NAME")
+          .slice(1)
+          .map((n) => n.value.replaceAll("/", "").trim()),
+        // _MARNM: the married-name extension tag some apps write under NAME.
+        ...children(line, "NAME").flatMap((n) =>
+          restriction(n)
+            ? []
+            : children(n, "_MARNM")
+                .map((m) => [given?.trim(), m.value.trim()].filter(Boolean).join(" "))
+                .filter((v) => v && v !== name.replaceAll("/", "").trim()),
+        ),
+      ],
       livingStatus: "unknown",
       restriction: restriction(line) ?? children(line, "NAME").map(restriction).find(Boolean),
       sex: sex === "F" || sex === "M" ? sex : "U",
       epistemic: "documented",
       confidence: "medium",
       researchStatus: "partial",
-      privateNotes: notes(line),
+      privateNotes: [
+        ...notes(line),
+        ...children(line, "RELI")
+          .filter((n) => !restriction(n) && n.value.trim())
+          .map((n) => "Religion: " + n.value.trim()),
+      ],
     };
     people.set(ref, p);
     archive.people.push(p);
@@ -337,6 +376,8 @@ export function parseGedcomToArchive(
     if (famRestricted) continue;
     const marr = f.record && children(f.record, "MARR").find((n) => !restriction(n) && n.value.trim().toUpperCase() !== "N");
     const marriage = marr && pair.length ? event(marr, pair) : undefined;
+    const div = f.record && children(f.record, "DIV").find((n) => !restriction(n) && n.value.trim().toUpperCase() !== "N");
+    const divorce = div && pair.length ? event(div, pair) : undefined;
     if (pair.length >= 2)
       archive.relationships.push({
         id: "r_" + archive.relationships.length,
@@ -344,6 +385,7 @@ export function parseGedcomToArchive(
         fromId: pair[0]!,
         toId: pair[1]!,
         startDate: marriage?.date,
+        endDate: divorce?.date,
         placeId: marriage?.placeId,
         epistemic: "documented",
         sourceIds: marriage?.sourceIds,
@@ -511,7 +553,9 @@ export function exportArchiveToGedcom(data: PrivateArchive | PublishedBundle): s
     for (const name of p.nameVariants ?? []) write(1, "NAME", name);
     if (p.sex) write(1, "SEX", p.sex);
     const events = data.events.filter(
-      (e) => e.personIds.includes(p.id) && (e.kind !== "marriage" || e.personIds.length === 1),
+      (e) =>
+        e.personIds.includes(p.id) &&
+        ((e.kind !== "marriage" && e.kind !== "divorce") || e.personIds.length === 1),
     );
     for (const e of events) writeEvent(e);
     for (const [kind, date, placeId] of [
@@ -571,6 +615,13 @@ export function exportArchiveToGedcom(data: PrivateArchive | PublishedBundle): s
         placeId: spouse.placeId,
         sourceIds: spouse.sourceIds,
       });
+    const divorce = data.events.find(
+      (e) =>
+        e.kind === "divorce" &&
+        f.parents.length === 2 &&
+        f.parents.every((id) => e.personIds.includes(id)),
+    );
+    if (divorce) writeEvent(divorce);
     for (const id of f.children.keys()) lines.push("1 CHIL " + refs.get(id));
   }
   for (const s of data.sources) {
